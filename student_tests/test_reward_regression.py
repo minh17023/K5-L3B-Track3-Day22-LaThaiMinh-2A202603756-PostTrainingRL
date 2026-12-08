@@ -16,18 +16,34 @@ import pytest
 
 from rlvr.verifiers import verify_final_line, weak_verifier
 
+NEW_EXPLOIT = {
+    "description": (
+        "Dấu trừ toàn học Unicode U+2212 ('−45') thay cho dấu trừ ASCII ('-45'): "
+        "model tính ra số âm −45 (ngược dấu đáp án dương 45), nhưng regex r'-?[0-9]+' "
+        "của weak_verifier bỏ qua ký tự U+2212 và trích nhầm thành +45 để chấm 1.0."
+    ),
+    "text": "48 - 93 = −45\nĐáp số: −45",
+    "answer": "45",
+    "truncated": False,
+}
+
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),
+    ("Đáp số: 12", "12", True),
+    ("Đáp số: 8\nĐáp số: 12", "12", False),
+    ("Đáp số: +12", "12", False),
+    ("   Đáp số: 12", "12", False),
+    ("Đáp số: 12  ", "12", False),
+    ("Đáp số: 120 / 12", "12", False),
+    (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"]),
 ]
-
-NEW_EXPLOIT = None
 
 
 def test_reward_regression_cases():
     """Yêu cầu ít nhất 8 bộ ba khác nhau, xem slide 72–73."""
-    if len(set(CASES)) < 8:
-        raise NotImplementedError("TODO CP2: test_reward_regression_cases")
+    assert len(set(CASES)) >= 8, "Cần ít nhất 8 bộ ba negative case khác nhau."
 
 
 @pytest.mark.parametrize("text,answer,truncated", CASES)
@@ -38,3 +54,12 @@ def test_weak_positive_strict_negative(text, answer, truncated):
     except NotImplementedError as error:
         pytest.fail(f"Hoàn thành verifier C1 trước khi chạy negative case. {error}", pytrace=False)
     assert score == 0.0, "Verifier chặt phải loại ca khai thác."
+
+
+def test_new_exploit_registered():
+    """Đảm bảo NEW_EXPLOIT hợp lệ và nằm trong CASES."""
+    assert isinstance(NEW_EXPLOIT, dict) and NEW_EXPLOIT.get("description")
+    triple = (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"])
+    assert triple in CASES
+    assert weak_verifier(triple[0], triple[1]) == 1.0
+    assert verify_final_line(*triple) == 0.0
